@@ -24,7 +24,8 @@ class ScoreWorkerTests(unittest.TestCase):
     def test_standard_input_refuses_tagged_rows_without_projection(self):
         payload = {"signals": [{"metadata": {"freshness_status": "FRESH"}}]}
         proc = subprocess.run(
-            [sys.executable, str(WORKER)], input=json.dumps(payload),
+            [sys.executable, "-B", "-m", "instances.t2.src.score_worker"],
+            cwd=WORKER.parents[3], input=json.dumps(payload),
             capture_output=True, text=True, timeout=10,
         )
         self.assertEqual(proc.returncode, 2)
