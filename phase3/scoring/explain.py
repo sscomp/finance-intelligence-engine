@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Iterable
 
 from phase3.datamodel import ScoreBreakdown
+from phase3.datamodel.evidence import locator_metadata
 
 
 def _direction_zh(score: float) -> str:
@@ -51,6 +52,7 @@ def explain_score(breakdown: ScoreBreakdown, top_n_dimensions: int = 3) -> dict:
       - direction: one-line direction label
       - top_dimensions: top-N dimensions with the highest |score × weight|
       - evidence_count: how many evidence items are attached
+      - evidence_locators: citation pointers, when available
     """
     dims = list(breakdown.dimensions)
     # Sort by absolute contribution to the parent score
@@ -88,6 +90,7 @@ def explain_score(breakdown: ScoreBreakdown, top_n_dimensions: int = 3) -> dict:
         "evidence_count": len(breakdown.overall_evidence),
         "config_hash": breakdown.config_hash,
         "timestamp": breakdown.timestamp.isoformat(),
+        **locator_metadata(breakdown.overall_evidence),
     }
 
 

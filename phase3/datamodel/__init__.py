@@ -25,7 +25,7 @@ from phase3.datamodel.config import (
     ScorerWeights,
     SourceWeightEntry,
 )
-from phase3.datamodel.evidence import Evidence
+from phase3.datamodel.evidence import Evidence, SourceLocator, make_quote_sha256
 from phase3.datamodel.graph import (
     DEFAULT_GRAPH_CONFIG,
     EdgeType,
@@ -87,6 +87,8 @@ __all__ = [
     "SignalSource",
     "make_signal_id",
     "Evidence",
+    "SourceLocator",
+    "make_quote_sha256",
     "WeightedFactor",
     "ScoreBreakdown",
     "SubIndicatorResult",

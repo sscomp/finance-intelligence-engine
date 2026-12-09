@@ -11,7 +11,13 @@ import dataclasses
 import unittest
 from datetime import datetime, timezone
 
-from phase3.datamodel.evidence import Evidence, make_evidence_id
+from phase3.datamodel.evidence import (
+    Evidence,
+    SourceLocator,
+    locator_metadata,
+    make_evidence_id,
+    make_quote_sha256,
+)
 from phase3.datamodel.graph import (
     DEFAULT_GRAPH_CONFIG,
     EdgeType,
@@ -186,6 +192,32 @@ class TestEvidenceConstruction(unittest.TestCase):
         self.assertEqual(ev2.evidence_id, ev.evidence_id)
         self.assertEqual(ev2.weight, ev.weight)
         self.assertEqual(ev2.metadata, ev.metadata)
+
+
+class TestSourceLocator(unittest.TestCase):
+    def test_normalized_quote_hash_preserves_meaningful_differences(self):
+        digest = make_quote_sha256("Revenue 245")
+        self.assertEqual(make_quote_sha256("\u00a0Revenue\r\n\t245 "), digest)
+        self.assertNotEqual(make_quote_sha256("Revenue 246"), digest)
+        self.assertNotEqual(make_quote_sha256("revenue 245"), digest)
+
+    def test_partial_citation_round_trips_and_remains_advisory(self):
+        locator = SourceLocator(section="Management discussion", page=1)
+        evidence = Evidence(
+            evidence_id="ev-2", source_type="report", source_ref="annual-report",
+            raw_value="245", description="Revenue", timestamp=_ts(), locator=locator,
+        )
+        reloaded = Evidence.from_dict(evidence.to_dict())
+        self.assertEqual(reloaded.locator, locator)
+        self.assertEqual(locator_metadata([reloaded]), {
+            "evidence_locators": [{
+                "evidence_id": evidence.evidence_id,
+                "source_ref": evidence.source_ref,
+                "locator": locator.to_dict(),
+                "verification_status": "unverified",
+                "advisory_fields": ["source_ref", "locator.section", "locator.page", "locator.source_url"],
+            }],
+        })
 
 
 class TestGraphNodeConstruction(unittest.TestCase):
