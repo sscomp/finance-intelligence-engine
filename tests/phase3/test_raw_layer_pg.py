@@ -152,17 +152,21 @@ class RawLayerPostgresTests(unittest.TestCase):
     def test_init_and_saves_upsert_on_pg(self) -> None:
         with self._use_pg():
             self.assertEqual(db.raw_layer_backend(), "postgres")
+            # RC3 fixture: anchor the synthetic rows to the execution day so
+            # the upsert/cutoff semantics hold on every run; values and
+            # assertions unchanged.
+            day = date.today().isoformat()
             macro = {
-                "US10Y": {"date": "2026-10-04", "value": 4.05},
-                "US2Y": {"date": "2026-10-04", "value": 3.9},
-                "US13W": {"date": "2026-10-04", "value": 4.6},
-                "DXY": {"date": "2026-10-04", "value": 101.2},
-                "VIX": {"date": "2026-10-04", "value": 13.9},
-                "USDTWD": {"date": "2026-10-04", "value": 32.1},
-                "YIELD_SPREAD": {"date": "2026-10-04", "value": 0.15},
+                "US10Y": {"date": day, "value": 4.05},
+                "US2Y": {"date": day, "value": 3.9},
+                "US13W": {"date": day, "value": 4.6},
+                "DXY": {"date": day, "value": 101.2},
+                "VIX": {"date": day, "value": 13.9},
+                "USDTWD": {"date": day, "value": 32.1},
+                "YIELD_SPREAD": {"date": day, "value": 0.15},
             }
             db.save_macro_daily(macro, "neutral", 66, [{"k": "v"}])
-            db.save_macro_daily({**macro, "US10Y": {"date": "2026-10-04",
+            db.save_macro_daily({**macro, "US10Y": {"date": day,
                                                     "value": 4.08}},
                                 "cautious", 63, [])
             # same date -> UPSERT (not duplicate row), values replaced
@@ -270,11 +274,15 @@ class RawLayerSqliteRegressionTests(unittest.TestCase):
             with mock.patch.object(db, "DB_PATH", path):
                 self.assertEqual(db.raw_layer_backend(), "sqlite")
                 db.init_db()
+                # RC3 fixture: execution-day anchor (same rationale as the
+                # PG upsert test above); INSERT OR REPLACE semantics
+                # asserted unchanged.
+                day = date.today().isoformat()
                 db.save_macro_daily(
-                    {"US10Y": {"date": "2026-10-04", "value": 4.2}},
+                    {"US10Y": {"date": day, "value": 4.2}},
                     "neutral", 70, [])
                 db.save_macro_daily(
-                    {"US10Y": {"date": "2026-10-04", "value": 4.3}},
+                    {"US10Y": {"date": day, "value": 4.3}},
                     "neutral", 71, [])
                 # INSERT OR REPLACE semantics preserved: single row
                 with sqlite3.connect(path) as conn:
