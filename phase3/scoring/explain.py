@@ -12,6 +12,7 @@ from __future__ import annotations
 from typing import Iterable
 
 from phase3.datamodel import ScoreBreakdown
+from phase3.datamodel.evidence import locator_metadata
 
 
 def _direction_zh(score: float) -> str:
@@ -51,6 +52,7 @@ def explain_score(breakdown: ScoreBreakdown, top_n_dimensions: int = 3) -> dict:
       - direction: one-line direction label
       - top_dimensions: top-N dimensions with the highest |score × weight|
       - evidence_count: how many evidence items are attached
+      - evidence_locators: citation pointers, when available
     """
     dims = list(breakdown.dimensions)
     # Sort by absolute contribution to the parent score
@@ -76,6 +78,13 @@ def explain_score(breakdown: ScoreBreakdown, top_n_dimensions: int = 3) -> dict:
     if top:
         lead = "、".join(f"{d['name']} {d['score']:+.0f}" for d in top_lines)
         summary += f" 主力：{lead}。"
+    freshness = dict(getattr(breakdown, "freshness", {}) or {})
+    if freshness.get("status") == "EXPIRED":
+        summary += " ⚠ 資料已逾硬性有效期（EXPIRED），此分數不應直接用於決策。"
+    elif freshness.get("status") == "UNAVAILABLE":
+        summary += " ⚠ 部分輸入資料無法取得（UNAVAILABLE），此分數不應直接用於決策。"
+    elif freshness.get("status") == "STALE":
+        summary += " ⚠ 部分輸入已過新鮮度窗口（STALE），解讀時請留意。"
     return {
         "scorer_type": breakdown.scorer_type,
         "entity_id": breakdown.entity_id,
@@ -88,6 +97,8 @@ def explain_score(breakdown: ScoreBreakdown, top_n_dimensions: int = 3) -> dict:
         "evidence_count": len(breakdown.overall_evidence),
         "config_hash": breakdown.config_hash,
         "timestamp": breakdown.timestamp.isoformat(),
+        "freshness": freshness,
+        **locator_metadata(breakdown.overall_evidence),
     }
 
 

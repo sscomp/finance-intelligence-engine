@@ -770,7 +770,8 @@ def seed_from_macro_history(
     :func:`resolve_as_of_dates` with ``requested_date`` to
     deterministically pick the latest-available date for each table.
     Explicitly passed dates (macro_date, company_date,
-    institutional_date) override the auto-resolved values.
+    institutional_date) may override the auto-resolved values within
+    the requested cutoff. Sources without an eligible date are skipped.
 
     Returns a machine-verifiable accounting dict:
     {macro: N, company: N, institutional: N, industry: N, total: N,
@@ -787,13 +788,18 @@ def seed_from_macro_history(
     # Auto-resolve dates if requested
     resolved_dates: dict[str, str | None] = {}
     if auto_resolve_dates:
+        if requested_date and any(
+            date and date > requested_date
+            for date in (macro_date, company_date, institutional_date)
+        ):
+            raise ValueError("Explicit source dates must be on or before the as-of cutoff")
         resolved_dates = resolve_as_of_dates(source_db, requested_date)
         # Explicit dates override auto-resolved
-        if macro_date is None:
+        if not macro_date:
             macro_date = resolved_dates.get("macro_date")
-        if company_date is None:
+        if not company_date:
             company_date = resolved_dates.get("company_date")
-        if institutional_date is None:
+        if not institutional_date:
             institutional_date = resolved_dates.get("institutional_date")
     else:
         resolved_dates = {
@@ -814,33 +820,40 @@ def seed_from_macro_history(
     holidays = load_holidays()
 
     src_conn = _open_source(source_db)
-    source_counts: dict[str, int] = {}
-    rejected_counts: dict[str, int] = {}
-
-    # Collect all signal records
-    macro_records, macro_src, macro_rej = _seed_macro_signals(
-        src_conn, date_bucket=macro_date, target_date_bucket=target_date_bucket,
-        requested_date=requested_date, holidays=holidays,
-    )
-    company_records, company_src, company_rej = _seed_company_signals(
-        src_conn, codes=company_codes, date_bucket=company_date,
-        target_date_bucket=target_date_bucket,
-        requested_date=requested_date, holidays=holidays,
-    )
-    inst_records, inst_src, inst_rej = _seed_institutional_signals(
-        src_conn, codes=institutional_codes, date_bucket=institutional_date,
-        target_date_bucket=target_date_bucket,
-        requested_date=requested_date, holidays=holidays,
-    )
-    industry_records, industry_src, industry_rej = _seed_industry_signals(
-        src_conn,
-        industry_config_path=industry_config_path,
-        industry_ids=industry_ids,
-        date_bucket=institutional_date,
-        target_date_bucket=target_date_bucket,
-        requested_date=requested_date, holidays=holidays,
-    )
-    src_conn.close()
+    # A missing as-of bucket means there are no eligible rows. The legacy
+    # readers use an omitted date to query without a cutoff.
+    macro_records, macro_src, macro_rej = [], 0, 0
+    company_records, company_src, company_rej = [], 0, 0
+    inst_records, inst_src, inst_rej = [], 0, 0
+    industry_records, industry_src, industry_rej = [], 0, 0
+    try:
+        if not auto_resolve_dates or macro_date:
+            macro_records, macro_src, macro_rej = _seed_macro_signals(
+                src_conn, date_bucket=macro_date, target_date_bucket=target_date_bucket,
+                requested_date=requested_date, holidays=holidays,
+            )
+        if not auto_resolve_dates or company_date:
+            company_records, company_src, company_rej = _seed_company_signals(
+                src_conn, codes=company_codes, date_bucket=company_date,
+                target_date_bucket=target_date_bucket,
+                requested_date=requested_date, holidays=holidays,
+            )
+        if not auto_resolve_dates or institutional_date:
+            inst_records, inst_src, inst_rej = _seed_institutional_signals(
+                src_conn, codes=institutional_codes, date_bucket=institutional_date,
+                target_date_bucket=target_date_bucket,
+                requested_date=requested_date, holidays=holidays,
+            )
+            industry_records, industry_src, industry_rej = _seed_industry_signals(
+                src_conn,
+                industry_config_path=industry_config_path,
+                industry_ids=industry_ids,
+                date_bucket=institutional_date,
+                target_date_bucket=target_date_bucket,
+                requested_date=requested_date, holidays=holidays,
+            )
+    finally:
+        src_conn.close()
     source_counts = {
         "macro": macro_src,
         "company": company_src,

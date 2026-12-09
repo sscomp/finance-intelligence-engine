@@ -228,3 +228,24 @@ operator host 上行為等效、僅錯誤訊息與 portable 路徑推導更清�
    skip-with-documented-reason（拒絕行為仍全數驗證；fallback 缺失拒絕
    由 test_1 覆蓋）；operator host 上 byte-identity 斷言照常運作。
    這兩項由 fresh-clone 全新環境驗證收斂（G8 rerun PASS）。
+
+---
+
+## 2026-12-09 — 產業資金流候選規則與段落定位器開發
+
+這些決策依據業主在 Phase 1 和 Phase 2B 工單中的核准，適用於候選驗證及獨立開發。Phase 1 發布維持 HOLD，仍需每日 TWSE T86 歷史資料、具生效日期的名冊及交易日曆，以及獨立的 point-in-time 驗證。Phase 6.7B 生產基準維持凍結。
+
+業主於 2026-12-09 核准 DEC-01 至 DEC-08，範圍限於候選開發、本機提交與工程驗證。發布與生產啟用須另行核准。
+
+| 決策 | 業主核准 |
+|---|---|
+| DEC-01 | 以最近 20 個已完成的 TWSE 交易日為視窗，驗證以母體標準差計算的產業橫斷面 z-score 候選方案。 |
+| DEC-02 | 每個合格產業至少有 3 個不同的合格代碼，成員與交易日的雙序列配對覆蓋率須達 100%，合格產業須涵蓋至少 80% 的活躍產業。 |
+| DEC-03 | 外資及陸資淨額包含外資自營商，投信淨額以獨立序列處理。 |
+| DEC-04 | V1 正規化回放採用未截尾的 z-score，並在回放評估其影響。 |
+| DEC-05 | 段落定位器可獨立於 Phase 1 進行開發與驗證。發布及生產啟用仍須另行核准。 |
+| DEC-06 | 核准 ADR-020 的工程契約、`evidence.py` 與 `passage_locator.py` 的完整檔案 SHA-256，以及 AG-M4-3 和 AG-M5-4 對 `scoring_pipeline.py` 與 `scores.py` 的既有 freshness 基準更新。確切新舊值及適用範圍以 ADR-020 為準。原始定位器 §2.2 交接規格仍缺。 |
+| DEC-07 | 候選方案所需的合格產業數為 `max(4, ceil(0.8 × 活躍產業數))`。 |
+| DEC-08 | 原始報告、原始資料與證據保存在 Git 之外的私有保管區。獨立檢查過的去敏感化報告和可重現性清單可提交至本機工程分支。 |
+
+名冊凍結時間、修訂及缺漏資料的處理由候選實作明列，仍待歷史資料驗證。定位器的 V1 工程契約與檔案完整性基準詳見 ADR-020。 [ADR-020](../adr/adr-020-retained-passage-locators.md) · [Phase 6.7B 基準](../production/FIE_6_7B_PRODUCTION_BASELINE.md)

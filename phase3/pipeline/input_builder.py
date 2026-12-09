@@ -8,13 +8,36 @@ later runs.
 """
 from __future__ import annotations
 
-from collections import defaultdict
 from dataclasses import dataclass
+from math import isfinite
 from typing import Iterable
 
 from phase3.datamodel import COMPANY_DIMENSIONS, INDUSTRY_DIMENSIONS, MACRO_DIMENSIONS
 from phase3.datamodel.signals import Signal
+from phase3.freshness_rollup import rollup_freshness
 from phase3.pipeline import InputBundle, InputDimension
+
+#: Metadata keys copied from a Signal into the bundle's per-signal
+#: provenance. Deliberately narrow: these are the governance fields the
+#: roll-up and any audit reader need, not the whole signal payload.
+_FRESHNESS_KEYS: tuple[str, ...] = (
+    "freshness_status",
+    "freshness_age",
+    "data_class",
+    "source_date",
+    "requested_date",
+    "day_type",
+)
+
+
+def _freshness_provenance(signal: Signal) -> dict[str, object]:
+    """Extract the freshness subset of a signal's metadata (may be empty)."""
+    metadata = signal.metadata or {}
+    return {
+        key: metadata[key]
+        for key in _FRESHNESS_KEYS
+        if metadata.get(key) is not None
+    }
 
 
 @dataclass
@@ -44,6 +67,7 @@ class InputBuilder:
             date_bucket=date_bucket,
             dimensions=dims,
             warnings=warnings,
+            freshness=self._rollup(dims),
         )
 
     def build_industry(
@@ -63,6 +87,7 @@ class InputBuilder:
             date_bucket=date_bucket,
             dimensions=dims,
             warnings=warnings,
+            freshness=self._rollup(dims),
         )
 
     def build_company(
@@ -82,6 +107,7 @@ class InputBuilder:
             date_bucket=date_bucket,
             dimensions=dims,
             warnings=warnings,
+            freshness=self._rollup(dims),
         )
 
     # ------------------------------------------------------------------
@@ -98,7 +124,7 @@ class InputBuilder:
             "dot_plot": "monetary",
             "cpi_yoy": "inflation",
             "core_cpi_yoy": "inflation",
-            "yield_spread": "rates",
+            "yield_spread_pp": "rates",
             "real_rate": "rates",
             "rate_vol": "rates",
             "vix": "liquidity",
@@ -107,9 +133,16 @@ class InputBuilder:
             "credit_spread": "liquidity",
             "geopolitical_event": "geopolitics",
         }
-        dim = dim_map.get(signal.signal_type)
+        indicator = signal.signal_type
+        if indicator in ("yield_spread", "yield_spread_pp"):
+            # Both the history bridge and macro adapter emit the 10Y−2Y
+            # spread in pp under the legacy key. Keep the original signal ID.
+            if signal.unit != "pp" or not isfinite(signal.value):
+                return
+            indicator = "yield_spread_pp"
+        dim = dim_map.get(indicator)
         if dim and dim in dims:
-            self._append_value(dims[dim], signal.signal_type, signal.value, signal.signal_id)
+            self._append_value(dims[dim], signal, indicator=indicator)
 
     def _assign_industry_signal(self, signal: Signal, dims: dict[str, InputDimension]) -> None:
         dim_map = {
@@ -125,12 +158,17 @@ class InputBuilder:
             "news_headline": "industry_news",
             "sentiment": "industry_news",
             "event_severity": "industry_news",
-            "foreign_net": "capital_flow",
-            "prop_net": "capital_flow",
+            "foreign_net_industry_total": "capital_flow",
+            "prop_net_industry_total": "capital_flow",
         }
         dim = dim_map.get(signal.signal_type)
+        # The scorer consumes z-scores. Raw T86 totals stay in signal_log.
+        if dim == "capital_flow" and (
+            signal.unit not in ("zscore", "z_score") or not isfinite(signal.value)
+        ):
+            return
         if dim and dim in dims:
-            self._append_value(dims[dim], signal.signal_type, signal.value, signal.signal_id)
+            self._append_value(dims[dim], signal)
 
     def _assign_company_signal(self, signal: Signal, dims: dict[str, InputDimension]) -> None:
         dim_map = {
@@ -166,18 +204,26 @@ class InputBuilder:
         }
         dim = dim_map.get(signal.signal_type)
         if dim and dim in dims:
-            self._append_value(dims[dim], signal.signal_type, signal.value, signal.signal_id)
+            self._append_value(dims[dim], signal)
 
     def _append_value(
         self,
         dimension: InputDimension,
-        key: str,
-        value: float,
-        signal_id: str,
+        signal: Signal,
+        *,
+        indicator: str | None = None,
     ) -> None:
-        # Keep the most recent value when multiple signals hit the same indicator.
-        dimension.values[key] = value
-        dimension.signal_ids.append(signal_id)
+        # SignalLoader supplies oldest first, with stable signal-ID tie breaking.
+        indicator = indicator or signal.signal_type
+        previous_id = dimension.value_signal_ids.get(indicator)
+        if previous_id is not None:
+            dimension.provenance.pop(previous_id, None)
+        dimension.values[indicator] = signal.value
+        dimension.value_signal_ids[indicator] = signal.signal_id
+        dimension.signal_ids.append(signal.signal_id)
+        provenance = _freshness_provenance(signal)
+        if provenance:
+            dimension.provenance[signal.signal_id] = provenance
 
     def _finalize_dimensions(self, dims: dict[str, InputDimension]) -> list[str]:
         warnings: list[str] = []
@@ -185,6 +231,15 @@ class InputBuilder:
             if not dim.values:
                 warnings.append(f"dimension {name} has no signals; defaulting to neutral inputs")
         return warnings
+
+    @staticmethod
+    def _rollup(dims: dict[str, InputDimension]) -> dict[str, object]:
+        """Summarize the signals supplying values to the scorer."""
+        return rollup_freshness(
+            (signal_id, dim.provenance.get(signal_id, {}))
+            for dim in dims.values()
+            for signal_id in dim.value_signal_ids.values()
+        )
 
 
 __all__ = ["InputBuilder", "InputBuilderConfig"]

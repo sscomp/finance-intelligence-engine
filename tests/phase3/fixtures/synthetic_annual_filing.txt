@@ -1,0 +1,10 @@
+SYNTHETIC FIXTURE — Fictional annual filing for locator tests
+示例製造 · FY 2026 · 📄 Annual results
+
+Item 7. Management discussion
+股東權益報酬率（ROE）為 18.5%。
+Management attributed the result to improved operating margins.
+
+Item 8. Financial statements and notes
+股東權益報酬率（ROE）為 18.5%。
+The ratio uses net income divided by average shareholders’ equity.

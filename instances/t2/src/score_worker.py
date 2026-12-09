@@ -15,6 +15,10 @@ from phase3.datamodel.graph import EdgeType, make_graph_edge_id
 
 
 def score(payload):
+    # T2's graph writer does not project freshness. Reject tagged batches
+    # before scoring so callers cannot persist a partially annotated result.
+    if any("freshness_status" in row["metadata"] for row in payload["signals"]):
+        raise ValueError("T2_GRAPH_FRESHNESS_NOT_VERIFIED")
     signals = []
     for r in payload["signals"]:
         signals.append(Signal(

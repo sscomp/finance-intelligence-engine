@@ -77,6 +77,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
 
+from phase3.datamodel.evidence import locator_metadata
 from phase3.datamodel.graph import (
     EdgeType,
     GraphEdge,
@@ -634,6 +635,9 @@ class GraphWriter:
                 "run_id": run_id,
                 "dimension_count": len(breakdown.dimensions or ()),
                 "cross_layer_count": len(breakdown.cross_layer_adjustments or ()),
+                # Advisory roll-up of the direct signal inputs.
+                "freshness": dict(getattr(breakdown, "freshness", {}) or {}),
+                **locator_metadata(getattr(breakdown, "overall_evidence", ()) or ()),
                 "schema_version": str(breakdown.schema_version or ""),
             },
             tags=[scorer_type, entity_type, f"date:{self._date_bucket(breakdown)}"],

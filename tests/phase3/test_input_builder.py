@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import unittest
+from dataclasses import replace
 from datetime import datetime, timezone
 
 from phase3.datamodel.signals import Signal, SignalSource
@@ -50,7 +51,7 @@ class InputBuilderTests(unittest.TestCase):
             self._signal("rs_rating", 80.0, entity_type="industry", entity_id="AI"),
             self._signal("book_to_bill", 1.1, entity_type="industry", entity_id="AI"),
             self._signal("news_headline", 1.0, entity_type="industry", entity_id="AI"),
-            self._signal("foreign_net", 2.0, entity_type="industry", entity_id="AI"),
+            replace(self._signal("foreign_net_industry_total", 2.0, "industry", "AI"), unit="zscore"),
         ]
         bundle = self.builder.build_industry(signals, industry_id="AI", date_bucket="2026-07-08")
         self.assertEqual(bundle.entity_id, "AI")
@@ -59,7 +60,33 @@ class InputBuilderTests(unittest.TestCase):
         relative_strength = bundle.dimensions["relative_strength"]
         self.assertEqual(relative_strength.values["rs_rating"], 80.0)
         capital_flow = bundle.dimensions["capital_flow"]
-        self.assertEqual(capital_flow.values["foreign_net"], 2.0)
+        self.assertEqual(capital_flow.values["foreign_net_industry_total"], 2.0)
+
+    def test_yield_spread_aliases_select_one_value_and_its_provenance(self) -> None:
+        legacy = replace(self._signal("yield_spread", 0.0), unit="pp", metadata={"source_date": "2026-07-07"})
+        canonical = replace(self._signal("yield_spread_pp", -0.32), unit="pp", metadata={"source_date": "2026-07-08"})
+        wrong_unit = self._signal("yield_spread", 0.0032)
+        nonfinite = replace(self._signal("yield_spread_pp", float("inf")), unit="pp")
+
+        for older, selected in ((legacy, canonical), (canonical, legacy)):
+            with self.subTest(selected=selected.signal_type):
+                bundle = self.builder.build_macro([older, selected, wrong_unit, nonfinite], "global", "2026-07-08")
+                rates = bundle.dimensions["rates"]
+                self.assertEqual(rates.values, {"yield_spread_pp": selected.value})
+                self.assertEqual(rates.value_signal_ids, {"yield_spread_pp": selected.signal_id})
+                self.assertEqual(rates.signal_ids, [older.signal_id, selected.signal_id])
+                self.assertEqual(rates.provenance, {selected.signal_id: selected.metadata})
+
+    def test_capital_flow_accepts_finite_zscores(self) -> None:
+        zero = replace(self._signal("foreign_net_industry_total", 0.0, "industry", "AI"), unit="z_score")
+        wrong_unit = replace(self._signal("foreign_net_industry_total", 1300.0, "industry", "AI"), unit="zhang")
+        for value in (float("nan"), float("inf"), float("-inf")):
+            with self.subTest(value=value):
+                nonfinite = replace(self._signal("prop_net_industry_total", value, "industry", "AI"), unit="zscore")
+                bundle = self.builder.build_industry([zero, wrong_unit, nonfinite], "AI", "2026-07-08")
+                capital_flow = bundle.dimensions["capital_flow"]
+                self.assertEqual(capital_flow.values, {"foreign_net_industry_total": 0.0})
+                self.assertEqual(capital_flow.signal_ids, [zero.signal_id])
 
     def test_company_builder_collapses_latest_value_per_indicator(self) -> None:
         signals = [

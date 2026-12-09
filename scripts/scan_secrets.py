@@ -133,12 +133,15 @@ def scan_line(path: str, lineno: int, line: str,
 SELFTEST_CASES = [
     # (expected_hit, line)
     (False, "export FIE_DATABASE_URL=\"postgresql://user:password@host:5432/db\"  # fixture"),
-    (True,  "export FIE_DATABASE_URL=\"postgresql://svc:0f3ec7a8b91d4e12@db.internal:5432/fie\""),
-    (True,  "AWSCredentials AKIAXXXXXXXXXXXXXXXX 36-char check"),
-    (True,  "AKIAIOSFODNN7EXAMPLE"),  # AWS docs' canonical example key still flags:
-                                      # shaped like a real access key = fail-closed
-    (True,  "Authorization: Bearer ghp_0123456789abcdef0123456789abcdef01234567"),
-    (True,  "-----BEGIN OPENSSH PRIVATE KEY-----"),
+    # Build synthetic positive controls at runtime so source audits can
+    # scan the complete tracked tree with the same detection rules.
+    (True,  "export FIE_DATABASE_URL=\"postgresql://svc:" + "0f3ec7a8b91d4e12"
+            + "@db.example.invalid:5432/fie\""),
+    (True,  "AWSCredentials " + "AKIA" + "X" * 16 + " 36-char check"),
+    # The canonical AWS documentation example must still trigger detection.
+    (True,  "AKIA" + "IOSFODNN7EXAMPLE"),
+    (True,  "Authorization: Bearer " + "ghp_" + "0123456789abcdef" * 2 + "01234567"),
+    (True,  "-----BEGIN " + "OPENSSH PRIVATE KEY" + "-----"),
     (False, "api_key = changeme"),
     (False, "token: example.example.example"),
 ]
@@ -159,7 +162,7 @@ def selftest() -> int:
     # allowlist-path negative control: a real-shaped line is skipped when (and
     # only when) its exact hash is in the allowlist
     import hashlib as _h
-    allow_line = "postgres://usr:sh4ped@h/db"
+    allow_line = "postgres://usr:" + "sh4ped" + "@h/db"
     aa = frozenset({_h.sha256(allow_line.strip().encode()).hexdigest()[:64]})
     hits.clear()
     scan_line("--selftest", 0, allow_line, hits, frozenset())
