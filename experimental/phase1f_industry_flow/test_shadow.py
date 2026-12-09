@@ -37,9 +37,29 @@ class ShadowTests(unittest.TestCase):
             observations=self.rows, calendar=self.calendar, roster=roster, decision_at=NOON,
             policy=RosterPolicy(roster.scope, "synthetic/owner-decision",
                                 frozenset({("TWSE", "equity")}), {}),
-            instruments=instruments, attestations=self.attestations,
+            instruments=instruments, attestations=self.attestations, synthetic_replay=True,
         )
         return evaluate_shadow(**(inputs | changes))
+
+    def test_requires_explicit_synthetic_replay(self):
+        policy = RosterPolicy(
+            self.roster.scope, "synthetic/owner-decision", frozenset({("TWSE", "equity")}), {},
+        )
+        instruments = {
+            code: Instrument("TWSE", "equity", "synthetic/listing")
+            for members in self.roster.active_members.values() for code in members
+        }
+        for opt_in in ({}, {"synthetic_replay": False}, {"synthetic_replay": "true"},
+                       {"synthetic_replay": 1}):
+            with self.subTest(opt_in=opt_in):
+                result = evaluate_shadow(
+                    observations=self.rows, calendar=self.calendar, roster=self.roster,
+                    decision_at=NOON, policy=policy, instruments=instruments,
+                    attestations=self.attestations, **opt_in,
+                )
+                self.assertEqual(result.issues, ("synthetic_replay_required",))
+                self.assertIsNone(result.selection)
+                self.assertIsNone(result.normalization)
 
     def test_current_config_duplicate_and_overlaps_are_visible(self):
         config_path = Path(__file__).resolve().parents[2] / "industry_config.json"

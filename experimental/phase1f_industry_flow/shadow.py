@@ -102,15 +102,20 @@ def evaluate_shadow(
     instruments: Mapping[str, Instrument],
     attestations: Attestations,
     requested: Iterable[str] | None = None,
+    synthetic_replay: bool = False,
 ) -> ShadowResult:
     """Run the candidate only after roster eligibility and source checks pass.
 
+    The caller must explicitly declare a synthetic replay.
     The roster is the full active population within the supplied scope.
     Supply venue and instrument evidence for every member. Resolve exclusions
     in the attested roster upstream so its active industry denominator is explicit.
     The candidate freezes the roster at window-start midnight Taipei and
     withholds output when the selected release window is incomplete.
     """
+    if synthetic_replay is not True:
+        return ShadowResult(RosterAudit((), ()), attestations, None, ("synthetic_replay_required",))
+
     policy_ref = policy.decision_ref if policy is not None else None
     try:
         audit = audit_roster(roster.active_members)
