@@ -1181,8 +1181,11 @@ class TestSafetyGuardAGM5_4_NoExternalFileModifications(unittest.TestCase):
         "phase3/portfolio/allocation.py": "9133f66d25342c0ccfbcdf2809de3388f1f1cc79fd26a8c9f952047c5a7a6e08",
         # Phase 6.1 UPDATE 2026-10-03: scoring_pipeline.py docstring citation
         # generalized (portability) — SHA updated from 5b778e00... to b325b97eaae2...
-        "phase3/pipeline/scoring_pipeline.py": "b325b97eaae25be515b5a5aada35e28e530fa574836c714ba488108893a15e5a",
-        "phase3/datamodel/scores.py": "cc934edd423b1cea8a51cd0554547546a5bc2a34bac169d0ba154332599a090c",
+        # 2026-12-09 UPDATE (score freshness + source locators): pipeline now
+        # stamps the freshness roll-up onto the breakdown; breakdown serialises
+        # it. Both SHAs re-baselined here with the change.
+        "phase3/pipeline/scoring_pipeline.py": "7078623074d79abb6183bc564e5ebb92b292947336c92b96de9a5c4bbcc2b734",
+        "phase3/datamodel/scores.py": "8ac1ea219ef0b71a4e9a798e83de2688e9e54f3146e6233e589191f3710ce65d",
     }
 
     def test_protected_files_unchanged(self):

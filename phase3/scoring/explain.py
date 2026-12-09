@@ -78,6 +78,13 @@ def explain_score(breakdown: ScoreBreakdown, top_n_dimensions: int = 3) -> dict:
     if top:
         lead = "、".join(f"{d['name']} {d['score']:+.0f}" for d in top_lines)
         summary += f" 主力：{lead}。"
+    freshness = dict(getattr(breakdown, "freshness", {}) or {})
+    if freshness.get("status") == "EXPIRED":
+        summary += " ⚠ 資料已逾硬性有效期（EXPIRED），此分數不應直接用於決策。"
+    elif freshness.get("status") == "UNAVAILABLE":
+        summary += " ⚠ 部分輸入資料無法取得（UNAVAILABLE），此分數不應直接用於決策。"
+    elif freshness.get("status") == "STALE":
+        summary += " ⚠ 部分輸入已過新鮮度窗口（STALE），解讀時請留意。"
     return {
         "scorer_type": breakdown.scorer_type,
         "entity_id": breakdown.entity_id,
@@ -90,6 +97,7 @@ def explain_score(breakdown: ScoreBreakdown, top_n_dimensions: int = 3) -> dict:
         "evidence_count": len(breakdown.overall_evidence),
         "config_hash": breakdown.config_hash,
         "timestamp": breakdown.timestamp.isoformat(),
+        "freshness": freshness,
         **locator_metadata(breakdown.overall_evidence),
     }
 

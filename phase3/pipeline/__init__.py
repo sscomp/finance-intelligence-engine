@@ -46,6 +46,13 @@ class InputDimension:
     signal_ids: list[str] = field(default_factory=list)
     confidence: float | None = None
     warnings: list[str] = field(default_factory=list)
+    # Freshness metadata captured per contributing signal, keyed by
+    # signal_id. Only the governance keys are copied (freshness_status,
+    # freshness_age, data_class, source_date, requested_date, day_type)
+    # so the bundle does not drag whole signal payloads around.
+    provenance: dict[str, dict[str, object]] = field(default_factory=dict)
+    # Signal supplying each final value. signal_ids also retains superseded IDs.
+    value_signal_ids: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -70,6 +77,10 @@ class InputBundle:
     warnings: list[str] = field(default_factory=list)
     evidence_dimension_results: dict[str, DimensionResult] = field(default_factory=dict)
     generated_at: datetime = field(default_factory=datetime.utcnow)
+    # Score-level freshness roll-up over every provenance-tagged
+    # signal in ``dimensions`` (see phase3.freshness_rollup). Empty
+    # when no signal carried freshness metadata.
+    freshness: dict[str, object] = field(default_factory=dict)
 
 
 __all__ = [

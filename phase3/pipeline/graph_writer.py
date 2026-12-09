@@ -635,6 +635,8 @@ class GraphWriter:
                 "run_id": run_id,
                 "dimension_count": len(breakdown.dimensions or ()),
                 "cross_layer_count": len(breakdown.cross_layer_adjustments or ()),
+                # Advisory roll-up of the direct signal inputs.
+                "freshness": dict(getattr(breakdown, "freshness", {}) or {}),
                 **locator_metadata(getattr(breakdown, "overall_evidence", ()) or ()),
                 "schema_version": str(breakdown.schema_version or ""),
             },

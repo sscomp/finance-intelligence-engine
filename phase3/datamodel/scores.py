@@ -213,6 +213,8 @@ class ScoreBreakdown:
     valid_until: datetime
     cross_layer_adjustments: list[CrossLayerAdjustment] = field(default_factory=list)
     schema_version: str = SCHEMA_VERSION
+    # Freshness of the score's direct signal inputs. Empty when none were classified.
+    freshness: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -229,6 +231,7 @@ class ScoreBreakdown:
             "cross_layer_adjustments": [
                 a.to_dict() for a in self.cross_layer_adjustments
             ],
+            "freshness": dict(self.freshness),
             "schema_version": self.schema_version,
         }
 
@@ -251,5 +254,6 @@ class ScoreBreakdown:
                 CrossLayerAdjustment.from_dict(a)
                 for a in data.get("cross_layer_adjustments", [])
             ],
+            freshness=dict(data.get("freshness") or {}),
             schema_version=data.get("schema_version", SCHEMA_VERSION),
         )

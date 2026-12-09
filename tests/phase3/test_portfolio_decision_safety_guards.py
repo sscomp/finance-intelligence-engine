@@ -206,9 +206,13 @@ PHASE3_BASELINE = {
     # dispatch-only, existing cmd_* behavior unchanged; full regression
     # rerun PASS).
     "phase3/cli.py": "223c1435adecf385a84cca51f3595a0c4a8284882d2659f326fe3c3279a94783",
-    "phase3/pipeline/scoring_pipeline.py": "b325b97eaae25be515b5a5aada35e28e530fa574836c714ba488108893a15e5a",
+    # 2026-12-09 UPDATE (score freshness + source locators): the pipeline
+    # now stamps the bundle's freshness roll-up onto the breakdown and the
+    # breakdown serialises it. Boundary rule 4 still holds for every other
+    # file; these two SHA pins were re-baselined with the change.
+    "phase3/pipeline/scoring_pipeline.py": "7078623074d79abb6183bc564e5ebb92b292947336c92b96de9a5c4bbcc2b734",
     "phase3/pipeline/intelligence_pipeline.py": "025af0e538572fc056a73a9dc8ef2686f7518fd95723525693726f1da6fe5570",
-    "phase3/datamodel/scores.py": "cc934edd423b1cea8a51cd0554547546a5bc2a34bac169d0ba154332599a090c",
+    "phase3/datamodel/scores.py": "8ac1ea219ef0b71a4e9a798e83de2688e9e54f3146e6233e589191f3710ce65d",
 }
 
 

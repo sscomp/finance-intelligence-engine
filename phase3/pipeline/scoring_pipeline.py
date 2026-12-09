@@ -36,7 +36,7 @@ Intelligence Engine" 2026-07-10,
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any, Mapping, Protocol, Sequence, runtime_checkable
 
@@ -562,6 +562,7 @@ class ScoringPipeline:
         breakdown: ScoreBreakdown = self._macro.score(
             entity_id=entity_id, inputs=dim_inputs, config=None,
         )
+        breakdown = _with_freshness(breakdown, bundle)
         return MacroScore(breakdown=breakdown, _entity_id=entity_id)
 
     def _score_industry(
@@ -581,6 +582,7 @@ class ScoringPipeline:
         breakdown: ScoreBreakdown = self._industry.score(
             entity_id=industry_id, inputs=dim_inputs, config=config or None,
         )
+        breakdown = _with_freshness(breakdown, bundle)
         return IndustryScore(
             breakdown=breakdown,
             industry_name=industry_name or industry_id,
@@ -605,7 +607,7 @@ class ScoringPipeline:
         # Use the scorer's high-level wrapper so the cross-layer
         # adjustment (and audit trail in `breakdown.cross_layer_adjustments`)
         # is computed.
-        return self._company.score_company(
+        result = self._company.score_company(
             code=code,
             name=name,
             sector=sector,
@@ -614,6 +616,12 @@ class ScoringPipeline:
             macro_context=macro_context,
             industry_score=industry_score,
         )
+        if bundle.freshness:
+            result = replace(
+                result,
+                breakdown=replace(result.breakdown, freshness=dict(bundle.freshness)),
+            )
+        return result
 
     def _finalize(
         self,
@@ -655,6 +663,22 @@ class ScoringPipeline:
 # ---------------------------------------------------------------------------
 # Scorer input shape conversion
 # ---------------------------------------------------------------------------
+
+
+def _with_freshness(
+    breakdown: ScoreBreakdown,
+    bundle: _PipelineInputBundle,
+) -> ScoreBreakdown:
+    """Stamp the bundle's freshness roll-up onto a score breakdown.
+
+    The scorers are pure functions over indicator dicts and never see
+    the InputBundle, so the pipeline attaches the freshness summary at
+    this boundary. Empty roll-up = inputs carried no freshness
+    metadata; the breakdown is returned unchanged.
+    """
+    if not bundle.freshness:
+        return breakdown
+    return replace(breakdown, freshness=dict(bundle.freshness))
 
 
 def _bundle_to_scorer_inputs(
