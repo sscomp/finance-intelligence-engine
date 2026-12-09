@@ -3,8 +3,6 @@ from contextlib import closing
 from dataclasses import astuple, replace
 from datetime import datetime, timedelta
 from hashlib import sha256
-import io
-import json
 from math import sqrt
 from pathlib import Path
 import sqlite3
@@ -49,10 +47,11 @@ def fetch_fixture_day(session, members, totals):
             fields[10] = f"{trust:,}"
             fields[18] = f"{foreign + trust:,}"
             raw.append(fields)
-    payload = json.dumps({"stat": "OK", "data": raw}).encode()
-    with patch.object(institutional.urllib.request, "urlopen", return_value=io.BytesIO(payload)) as request:
-        fetched = institutional.fetch_t86_daily(session.day.strftime("%Y%m%d"))
-    request.assert_called_once()
+    date = session.day.strftime("%Y%m%d")
+    payload = {"stat": "OK", "data": raw}
+    with patch.object(institutional, "fetch_json", return_value=payload) as request:
+        fetched = institutional.fetch_t86_daily(date)
+    request.assert_called_once_with(institutional.T86_URL.format(date=date), timeout=15)
     return fetched
 
 
