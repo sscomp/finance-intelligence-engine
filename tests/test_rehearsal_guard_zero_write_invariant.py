@@ -12,15 +12,15 @@ fingerprint captures and asserts a ZERO delta on every protected table:
 
 plus the SQLite-era production store byte-identity (read-only sha256).
 
-Production identity resolution — the REAL mechanism is never bypassed:
+Target selection and fingerprinting:
 
-  * with a resolvable production contract (FIE_PRODUCTION_DB_CONTRACT or
-    the operator defaults) the REAL production target is fingerprinted
-    exactly as before — read-only (psql counts + server-side md5 row
-    digests; only digests cross the process boundary);
-  * WITHOUT one (credential-free Cloud hosts — the R4-R3 host-conditional
-    skip) the SAME resolution/fingerprint code path is kept intact and
-    aimed at a HERMETIC Production-SHAPED fixture: a real ephemeral
+  * on direct operator runs with a resolvable production contract
+    (FIE_PRODUCTION_DB_CONTRACT or the operator defaults), the REAL
+    production target is fingerprinted read-only (row counts and
+    server-side md5 digests; only digests cross the process boundary);
+  * WITHOUT one, and always when the isolated test-cloud entry point
+    disables operator contract discovery, use the same fingerprint and
+    guard checks on a HERMETIC Production-SHAPED fixture: a real ephemeral
     PostgreSQL instance provisioned by the canonical portable provisioner
     (loopback-only, UTF-8, synthetic identity) holding the exact
     protected-table names, addressed through a synthetic 0600 contract
@@ -48,6 +48,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
@@ -137,16 +138,22 @@ def _read_env_file_values(path: Path, keys: tuple) -> dict:
 
 def _resolve_prod_contract() -> dict:
     override = os.environ.get("FIE_PRODUCTION_DB_CONTRACT", "")
-    files = ([p for p in override.split() if p] if override
-             else [str(p) for p in DEFAULT_CONTRACT_FILES])
+    if os.environ.get("FIE_ZERO_WRITE_HERMETIC_ONLY") == "1":
+        return {}
+    files = override.split() if override else DEFAULT_CONTRACT_FILES
     for name in files:
-        path = Path(name)
-        if path.exists():
+        try:
             values = _read_env_file_values(
-                path, ("FIE_INTELLIGENCE_DB", "PGPASSWORD"))
-            dsn = values.get("FIE_INTELLIGENCE_DB", "")
-            if dsn.startswith(("postgres://", "postgresql://")):
-                return {"dsn": dsn, "pgpassword": values.get("PGPASSWORD", "")}
+                Path(name), ("FIE_INTELLIGENCE_DB", "PGPASSWORD"))
+        except FileNotFoundError:
+            continue
+        except PermissionError:
+            if override:
+                raise  # Do not turn an explicitly requested check into a pass.
+            continue  # Implicit operator locations may belong to another user.
+        dsn = values.get("FIE_INTELLIGENCE_DB", "")
+        if dsn.startswith(("postgres://", "postgresql://")):
+            return {"dsn": dsn, "pgpassword": values.get("PGPASSWORD", "")}
     return {}
 
 
@@ -510,6 +517,44 @@ def teardown_hermetic_fixture(fixture: dict, *, strict: bool = True) -> dict:
         if strict:
             raise teardown_error
     return evidence
+
+
+class TestProductionContractDiscovery(unittest.TestCase):
+    def test_hermetic_mode_never_reads_operator_contracts(self):
+        for override in ("", "/fixture/explicit-contract"):
+            with self.subTest(override=override), mock.patch.dict(os.environ, {
+                "FIE_ZERO_WRITE_HERMETIC_ONLY": "1",
+                "FIE_PRODUCTION_DB_CONTRACT": override,
+            }, clear=True), mock.patch.object(Path, "read_text") as read:
+                self.assertEqual(_resolve_prod_contract(), {})
+                read.assert_not_called()
+
+    def test_inaccessible_implicit_contract_selects_hermetic_fixture(self):
+        with mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(
+            Path, "read_text", side_effect=PermissionError
+        ) as read:
+            self.assertEqual(_resolve_prod_contract(), {})
+            read.assert_called_once()
+
+    def test_explicit_unreadable_contract_is_not_silently_ignored(self):
+        with mock.patch.dict(os.environ, {
+            "FIE_PRODUCTION_DB_CONTRACT": "/fixture/explicit-contract",
+        }, clear=True), mock.patch.object(
+            Path, "read_text", side_effect=PermissionError
+        ):
+            with self.assertRaises(PermissionError):
+                _resolve_prod_contract()
+
+    def test_readable_explicit_contract_still_resolves(self):
+        with tempfile.TemporaryDirectory() as td:
+            path = Path(td) / "contract.env"
+            dsn = "postgresql://fixture@localhost/fixture"
+            path.write_text(f"FIE_INTELLIGENCE_DB={dsn}\n", encoding="utf-8")
+            with mock.patch.dict(os.environ, {
+                "FIE_PRODUCTION_DB_CONTRACT": str(path),
+            }, clear=True):
+                self.assertEqual(_resolve_prod_contract(),
+                                 {"dsn": dsn, "pgpassword": ""})
 
 
 class TestProductionZeroWriteInvariant(unittest.TestCase):
