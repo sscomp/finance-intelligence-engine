@@ -23,13 +23,16 @@ proven. Contract:
 """
 from __future__ import annotations
 
-import hashlib
 import os
 import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+
+from tests.test_cloud_pg_cache_resolver import (
+    ARCH_TAG, ARTIFACT_NAME, VER, _build_stub_artifact,
+)
 
 REPO = Path(__file__).resolve().parents[1]
 PROVISIONER = REPO / "scripts" / "provision-test-postgres.sh"
@@ -427,55 +430,22 @@ class AcquisitionOwnershipClaimTests(unittest.TestCase):
                          "single coherent ownership metadata lineage")
 
     def test_acquisition_falls_back_to_isolated_temp_on_unknown_lock(self):
-        # End-to-end at the unit boundary (offline: FIE_TEST_PG_TEST_BASE_URL
-        # file:// farm built from the host's warm portable cache — same
-        # artifact bytes the published sidecar pins): a persistent candidate
-        # holding an UNKNOWN pre-existing lock is not claimable; the
-        # provisioning path selects the isolated job-local fallback, the
-        # unknown lock stays byte-identical, and the portable install lands
-        # in the fallback cache.
-        import shutil as _sh
-        warm_jar = Path("/home/ubuntu/.cache/fie/test-postgres/"
-                        "portable-postgres.jar")
-        warm_sha = Path("/home/ubuntu/.cache/fie/test-postgres/"
-                        "artifact.sha256")
-        if not (warm_jar.is_file() and warm_sha.is_file()):
-            self.skipTest(
-                "SYNTHETIC-ONLY skip: host warm portable-postgres cache "
-                "absent — cannot build the offline file:// farm for the "
-                "cold-acquire fallback leg (environmental, failure not "
-                "implied)")
-            return
+        # Use a checksummed, synthetic offline artifact to exercise the real
+        # resolver, lock claim, and install path without any host cache.
         with tempfile.TemporaryDirectory(prefix="fie-lk-ens-") as td:
             tdp = Path(td)
-            # pinned-shape farm: <base>/embedded-postgres-binaries-<arch>/
-            # <ver>/embedded-postgres-binaries-<arch>-<ver>.jar[.sha256]
-            rc0, out0, err0 = _probe_with(
-                '. ' + repr(str(PROVISIONER)) + '\n'
-                'printf "ARCH=%s|VER=%s\\n" "$(_portable_pg_arch)" '
-                '"${PORTABLE_PG_VERSION}"\n', None, "")
-            line0 = next((_ for _ in out0.splitlines() if "ARCH=" in _), "")
-            arch = line0.split("|")[0][len("ARCH="):]
-            ver = line0.split("|")[1][len("VER="):]
+            jar, digest = _build_stub_artifact(tdp / "stub-dist")
             farm = tdp / "farm"
-            afarm = farm / f"embedded-postgres-binaries-{arch}" / ver
+            afarm = farm / f"embedded-postgres-binaries-{ARCH_TAG}" / VER
             afarm.mkdir(parents=True)
-            self.assertEqual(warm_sha.read_text().strip(),
-                             hashlib.sha256(warm_jar.read_bytes()).hexdigest(),
-                             "host warm cache sidecar must pin the warm jar "
-                             "before it farms the offline test base")
-            (afarm / "embedded-postgres-binaries-"
-             f"{arch}-{ver}.jar").symlink_to(warm_jar)
-            (afarm / "embedded-postgres-binaries-"
-             f"{arch}-{ver}.jar.sha256").write_text(
-                warm_sha.read_text().strip(), encoding="utf-8")
+            (afarm / ARTIFACT_NAME).write_bytes(jar)
+            (afarm / (ARTIFACT_NAME + ".sha256")).write_text(
+                digest, encoding="utf-8")
             cachedir = tdp / "pinned"
             cachedir.mkdir()
             (tdp / "probe-work").mkdir()
             lock = cachedir / ".acquire.lock"
             lock.write_bytes(b"")
-            home = tdp / "home"
-            home.mkdir()
             rc, out, err = _probe_with(
                 ENSURE_PROBE,
                 {"FIE_TEST_PG_CACHE_DIR": str(cachedir),
@@ -492,6 +462,12 @@ class AcquisitionOwnershipClaimTests(unittest.TestCase):
             self.assertTrue(temp_created.startswith(str(tdp)),
                             f"fallback cache must be job-local to the test "
                             f"workdir: {temp_created!r}")
+            cache = Path(temp_created)
+            self.assertEqual((cache / "portable-postgres.jar").read_bytes(),
+                             jar)
+            self.assertEqual((cache / "artifact.sha256").read_text().strip(),
+                             digest)
+            self.assertTrue(os.access(cache / "bin" / "initdb", os.X_OK))
             self.assertIn("isolated job-local cache fallback", err)
             self.assertTrue(lock.exists())
             self.assertEqual(lock.stat().st_size, 0,

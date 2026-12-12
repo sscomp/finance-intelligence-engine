@@ -77,6 +77,8 @@ if [ -n "${CALLER_ACCEPTANCE_STATE_FILE}" ]; then
     export FIE_ACCEPTANCE_STATE_FILE="${CALLER_ACCEPTANCE_STATE_FILE}"
 fi
 export FIE_SERVICE_ENV=test
+# The isolated suite must never discover an operator's production contract.
+export FIE_ZERO_WRITE_HERMETIC_ONLY=1
 export FIE_HTTP_PORT="${FIE_HTTP_PORT:-18720}"
 export PYTHONPATH="${REPO}"
 export ARTIFACT_DIR=""
